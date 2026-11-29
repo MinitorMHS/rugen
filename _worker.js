@@ -1,10 +1,11 @@
 import indexHtml from "./assets/index.html";
-import caCert from "./assets/ca.txt";
 import sunlogo from "./assets/lionsun.txt";
 import moonlogo from "./assets/hammer.txt";
 import darkModeAudio from "./assets/audio.txt";
 import howToUseHtml from "./assets/how-to-use.html";
 import donateHtml from "./assets/donate.html";
+
+const RISEUP_PROVIDER_URL = "https://black.riseup.net/provider.json";
 
 
 function generateRandomTag() {
@@ -36,16 +37,13 @@ function generateFilename(locations, gatewaysJson) {
 
 
 export default {
-  async fetch(request, env) {
+  async fetch(request) {
     const url = new URL(request.url);
 
     if (request.method === "GET") {
         switch (url.pathname) {
             case "/":
-                let renderedHtml = indexHtml.replace(
-                    /\${siteKey\s*\|\|\s*'1x00000000000000000000AA'}/g,
-                    env.TURNSTILE_SITE_KEY || "1x00000000000000000000AA"
-                );
+                let renderedHtml = indexHtml;
                 renderedHtml = renderedHtml.replace('${sunlogo}', sunlogo);
                 renderedHtml = renderedHtml.replace('${moonlogo}', moonlogo);
                 renderedHtml = renderedHtml.replace('${darkModeAudio}', darkModeAudio);
@@ -82,27 +80,6 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/generate") {
       const formData = await request.formData();
-      const ip = request.headers.get("CF-Connecting-IP");
-
-      const token = formData.get("cf-turnstile-response");
-      if (!token) {
-        return new Response("CAPTCHA response missing.", { status: 400 });
-      }
-
-      let turnstileFormData = new FormData();
-      turnstileFormData.append("secret", env.TURNSTILE_SECRET_KEY);
-      turnstileFormData.append("response", token);
-      turnstileFormData.append("remoteip", ip);
-
-      const turnstileResult = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-        body: turnstileFormData,
-        method: "POST",
-      });
-
-      const outcome = await turnstileResult.json();
-      if (!outcome.success) {
-        return new Response("CAPTCHA verification failed.", { status: 403 });
-      }
 
       try {
         const gatewaysResponse = await fetch("https://api.black.riseup.net/3/config/eip-service.json");
@@ -134,10 +111,13 @@ export default {
 };
 
 async function generateOvpnConfig(noIpv6, noDnsLeak, protocol, locations, gatewaysJson) {
-  const keyCertResponse = await fetch("https://api.black.riseup.net/3/cert", { headers: { Accept: "text/html" } });
+  const [keyCertResponse, caCert] = await Promise.all([
+    fetch("https://api.black.riseup.net/3/cert", { headers: { Accept: "text/plain" } }),
+    fetchLatestCaCertificate(),
+  ]);
   if (!keyCertResponse.ok) throw new Error(`Failed to fetch certificate: ${keyCertResponse.statusText}`);
   const keyCertText = await keyCertResponse.text();
-  let config = getBaseConfig(protocol);
+  let config = getBaseConfig(protocol, caCert);
   const remoteLines = generateRemoteList(gatewaysJson, locations);
   if (!remoteLines) throw new Error("Could not generate server list from API response.");
   config = config.replace("# Riseup available servers will be inserted here", remoteLines);
@@ -151,6 +131,59 @@ async function generateOvpnConfig(noIpv6, noDnsLeak, protocol, locations, gatewa
   config += `\n<cert>\n${certMatch[0]}\n</cert>\n`;
   
   return config;
+}
+
+async function fetchLatestCaCertificate() {
+  const noCacheHeaders = {
+    Accept: "application/json",
+    "Cache-Control": "no-cache",
+  };
+  const providerResponse = await fetch(RISEUP_PROVIDER_URL, { headers: noCacheHeaders });
+  if (!providerResponse.ok) {
+    throw new Error(`Failed to fetch Riseup provider metadata: ${providerResponse.statusText}`);
+  }
+
+  const provider = await providerResponse.json();
+  const caUrl = new URL(provider.ca_cert_uri);
+  if (caUrl.protocol !== "https:" || (caUrl.hostname !== "riseup.net" && !caUrl.hostname.endsWith(".riseup.net"))) {
+    throw new Error("Riseup provider metadata returned an invalid CA certificate URL.");
+  }
+
+  const caResponse = await fetch(caUrl.toString(), {
+    headers: { Accept: "application/x-pem-file", "Cache-Control": "no-cache" },
+  });
+  if (!caResponse.ok) {
+    throw new Error(`Failed to fetch Riseup CA certificate: ${caResponse.statusText}`);
+  }
+
+  const caText = await caResponse.text();
+  const caMatch = caText.match(/-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----/);
+  if (!caMatch) throw new Error("Could not parse the Riseup CA certificate.");
+
+  await verifyCertificateFingerprint(caMatch[0], provider.ca_cert_fingerprint);
+  return caMatch[0];
+}
+
+async function verifyCertificateFingerprint(pem, advertisedFingerprint) {
+  const expected = String(advertisedFingerprint || "")
+    .replace(/^SHA256:\s*/i, "")
+    .replace(/:/g, "")
+    .toLowerCase();
+  if (!/^[a-f0-9]{64}$/.test(expected)) {
+    throw new Error("Riseup provider metadata returned an invalid CA certificate fingerprint.");
+  }
+
+  const base64 = pem
+    .replace(/-----BEGIN CERTIFICATE-----|-----END CERTIFICATE-----/g, "")
+    .replace(/\s/g, "");
+  const binary = atob(base64);
+  const der = Uint8Array.from(binary, character => character.charCodeAt(0));
+  const digest = await crypto.subtle.digest("SHA-256", der);
+  const actual = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+
+  if (actual !== expected) {
+    throw new Error("Riseup CA certificate fingerprint verification failed.");
+  }
 }
 
 function generateRemoteList(gatewaysJson, locations) {
@@ -175,7 +208,7 @@ function generateRemoteList(gatewaysJson, locations) {
   return remoteLines.join("\n");
 }
 
-function getBaseConfig(protocol = "tcp") {
+function getBaseConfig(protocol = "tcp", caCert) {
   return `client
 dev tun
 proto ${protocol}
