@@ -159,10 +159,16 @@
             <a href="/how-to-use" class="theme-transition py-3 px-4 rounded-xl bg-gray-100/80 dark:bg-gray-700/80 backdrop-blur-sm shadow-lg hover:shadow-xl border border-gray-200/50 dark:border-gray-600/50 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:ring-offset-2 dark:focus:ring-offset-gray-800 text-sm font-bold text-cyan-600 dark:text-cyan-400">
                 How to Use
             </a>
-            <button id="theme-toggle" class="theme-toggle theme-transition p-3 rounded-xl bg-gray-100/80 dark:bg-gray-700/80 backdrop-blur-sm shadow-lg hover:shadow-xl border border-gray-200/50 dark:border-gray-600/50 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:ring-offset-2 dark:focus:ring-offset-gray-800">
-              <svg id="sun-icon" class="theme-icon w-5 h-5 text-yellow-500 dark:text-yellow-400" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd"></path></svg>
-              <svg id="moon-icon" class="theme-icon w-5 h-5 text-gray-600 dark:text-gray-300" fill="currentColor" viewBox="0 0 20 20"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path></svg>
-            </button>
+            <div class="flex items-center space-x-2">
+              <button type="button" id="audio-toggle" class="theme-transition p-3 rounded-xl bg-gray-100/80 dark:bg-gray-700/80 backdrop-blur-sm shadow-lg hover:shadow-xl border border-gray-200/50 dark:border-gray-600/50 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:ring-offset-2 dark:focus:ring-offset-gray-800" aria-label="Unmute music" aria-pressed="true" title="Unmute music">
+                <svg id="audio-muted-icon" class="w-5 h-5 text-gray-600 dark:text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4V5Zm5 4 5 6m0-6-5 6" /></svg>
+                <svg id="audio-playing-icon" class="hidden w-5 h-5 text-cyan-600 dark:text-cyan-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5 6 9H3v6h3l5 4V5Zm4.5 3.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" /></svg>
+              </button>
+              <button type="button" id="theme-toggle" class="theme-toggle theme-transition p-3 rounded-xl bg-gray-100/80 dark:bg-gray-700/80 backdrop-blur-sm shadow-lg hover:shadow-xl border border-gray-200/50 dark:border-gray-600/50 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:ring-offset-2 dark:focus:ring-offset-gray-800" aria-label="Toggle color theme" title="Toggle color theme">
+                <svg id="sun-icon" class="theme-icon w-5 h-5 text-yellow-500 dark:text-yellow-400" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path fill-rule="evenodd" d="M10 2a1 1 0 011 1v1a1 1 0 11-2 0V3a1 1 0 011-1zm4 8a4 4 0 11-8 0 4 4 0 018 0zm-.464 4.95l.707.707a1 1 0 001.414-1.414l-.707-.707a1 1 0 00-1.414 1.414zm2.12-10.607a1 1 0 010 1.414l-.706.707a1 1 0 11-1.414-1.414l.707-.707a1 1 0 011.414 0zM17 11a1 1 0 100-2h-1a1 1 0 100 2h1zm-7 4a1 1 0 011 1v1a1 1 0 11-2 0v-1a1 1 0 011-1zM5.05 6.464A1 1 0 106.465 5.05l-.708-.707a1 1 0 00-1.414 1.414l.707.707zm1.414 8.486l-.707.707a1 1 0 01-1.414-1.414l.707-.707a1 1 0 011.414 1.414zM4 11a1 1 0 100-2H3a1 1 0 000 2h1z" clip-rule="evenodd"></path></svg>
+                <svg id="moon-icon" class="theme-icon w-5 h-5 text-gray-600 dark:text-gray-300" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true"><path d="M17.293 13.293A8 8 0 016.707 2.707a8.001 8.001 0 1010.586 10.586z"></path></svg>
+              </button>
+            </div>
         </div>
 
         <div class="text-center space-y-3 pt-8">
@@ -225,7 +231,7 @@
               <div class="space-y-2">
                 <label class="option-card theme-transition flex items-center space-x-3 p-2 rounded-xl hover:bg-white/70 dark:hover:bg-gray-600/30 cursor-pointer group smooth-transition">
                   <input id="no-dns-leak" name="no-dns-leak" type="checkbox" class="w-5 h-5 rounded border-2 border-gray-300 dark:border-gray-500 bg-white dark:bg-gray-700 text-cyan-600 focus:ring-2 focus:ring-cyan-500/50 focus:ring-offset-0">
-                  <span class="font-medium text-gray-800 dark:text-gray-200 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 theme-transition">Prevent DNS Leaks</span>
+                  <span class="font-medium text-gray-800 dark:text-gray-200 group-hover:text-cyan-600 dark:group-hover:text-cyan-400 theme-transition">Prevent DNS Leaks (Linux Only)</span>
                   <div class="relative">
                     <button type="button" id="dns-info-button" class="ml-1 text-gray-400 hover:text-cyan-500">
                       <svg class="w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 011.063.852l-.708 2.836a.75.75 0 001.063.853l.041-.021M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-9-3.75h.008v.008H12V8.25z" /></svg>
@@ -264,23 +270,25 @@
     </div>
   </div>
 
-  <audio id="dark-mode-song" loop>
+  <audio id="background-music" loop muted>
     <source src="${darkModeAudio}" type="audio/mpeg">
   </audio>
 
   <script>
     class ThemeManager {
       constructor() {
-        this.audioPlayer = document.getElementById('dark-mode-song');
+        this.audioPlayer = document.getElementById('background-music');
+        const savedAudioMuted = localStorage.getItem('audio-muted');
+        if (this.audioPlayer) {
+          this.audioPlayer.muted = savedAudioMuted !== 'false';
+        }
         this.bindInitialInteraction();
         this.init();
       }
       
       bindInitialInteraction() {
         const handleFirstInteraction = () => {
-          if (document.documentElement.classList.contains('dark')) {
-            this.audioPlayer?.play().catch(e => console.log("User interaction unlocked audio."));
-          }
+          this.audioPlayer?.play().catch(e => console.log("User interaction unlocked audio."));
         };
         document.body.addEventListener('click', handleFirstInteraction, { once: true });
         document.body.addEventListener('keydown', handleFirstInteraction, { once: true });
@@ -297,6 +305,7 @@
         }
         
         this.updateIcons();
+        this.updateAudioButton();
         this.bindEvents();
       }
       
@@ -313,7 +322,6 @@
         document.documentElement.classList.remove('dark');
         document.documentElement.classList.add('light');
         localStorage.setItem('theme', 'light');
-        this.audioPlayer?.pause();
       }
       
       toggle() {
@@ -333,11 +341,42 @@
         document.getElementById('sun-icon').style.display = isDark ? 'none' : 'block';
         document.getElementById('moon-icon').style.display = isDark ? 'block' : 'none';
       }
+
+      toggleAudio() {
+        if (!this.audioPlayer) return;
+        this.audioPlayer.muted = !this.audioPlayer.muted;
+        localStorage.setItem('audio-muted', String(this.audioPlayer.muted));
+
+        if (!this.audioPlayer.muted) {
+          this.audioPlayer.play().catch(e => console.log("Audio playback was prevented."));
+        }
+
+        this.updateAudioButton();
+      }
+
+      updateAudioButton() {
+        const button = document.getElementById('audio-toggle');
+        const mutedIcon = document.getElementById('audio-muted-icon');
+        const playingIcon = document.getElementById('audio-playing-icon');
+        if (!button || !mutedIcon || !playingIcon || !this.audioPlayer) return;
+
+        const isMuted = this.audioPlayer.muted;
+        mutedIcon.classList.toggle('hidden', !isMuted);
+        playingIcon.classList.toggle('hidden', isMuted);
+        button.setAttribute('aria-pressed', String(isMuted));
+        button.setAttribute('aria-label', isMuted ? 'Unmute music' : 'Mute music');
+        button.title = isMuted ? 'Unmute music' : 'Mute music';
+      }
       
       bindEvents() {
         document.getElementById('theme-toggle')?.addEventListener('click', (e) => {
           e.preventDefault();
           this.toggle();
+        });
+
+        document.getElementById('audio-toggle')?.addEventListener('click', (e) => {
+          e.preventDefault();
+          this.toggleAudio();
         });
         
         window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {

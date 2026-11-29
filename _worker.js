@@ -6,6 +6,26 @@ import howToUseHtml from "./assets/how-to-use.html";
 import donateHtml from "./assets/donate.html";
 
 const RISEUP_PROVIDER_URL = "https://black.riseup.net/provider.json";
+const RISEUP_SERVICE_URL = "https://api.black.riseup.net/3/config/eip-service.json";
+
+const DEFAULT_OPENVPN_CONFIGURATION = Object.freeze({
+  auth: "SHA512",
+  cipher: "AES-256-GCM",
+  "data-ciphers": "AES-256-GCM",
+  dev: "tun",
+  float: "",
+  keepalive: "10 30",
+  "key-direction": "1",
+  nobind: true,
+  "persist-key": true,
+  rcvbuf: "0",
+  sndbuf: "0",
+  "tls-cipher": "TLS-ECDHE-ECDSA-WITH-AES-256-GCM-SHA384",
+  "tls-version-min": "1.2",
+  verb: "3",
+});
+
+const OPENVPN_CONFIGURATION_OPTIONS = Object.keys(DEFAULT_OPENVPN_CONFIGURATION);
 
 
 function generateRandomTag() {
@@ -57,9 +77,7 @@ export default {
 
             case "/locations":
                 try {
-                    const gatewaysResponse = await fetch("https://api.black.riseup.net/3/config/eip-service.json");
-                    if (!gatewaysResponse.ok) throw new Error("Failed to fetch locations");
-                    const gatewaysJson = await gatewaysResponse.json();
+                    const gatewaysJson = await fetchRiseupService();
                     
                     const locationMap = gatewaysJson.locations;
                     const uniqueLocations = [...new Set(gatewaysJson.gateways.map(g => g.location))].sort();
@@ -82,13 +100,12 @@ export default {
       const formData = await request.formData();
 
       try {
-        const gatewaysResponse = await fetch("https://api.black.riseup.net/3/config/eip-service.json");
-        if (!gatewaysResponse.ok) throw new Error("Failed to fetch gateways for config");
-        const gatewaysJson = await gatewaysResponse.json();
+        const gatewaysJson = await fetchRiseupService();
 
         const noIpv6 = formData.get("no-ipv6") === "on";
         const noDnsLeak = formData.get("no-dns-leak") === "on";
-        const protocol = formData.get("protocol") || "tcp";
+        const requestedProtocol = formData.get("protocol");
+        const protocol = requestedProtocol === "udp" ? "udp" : "tcp";
         const locations = formData.getAll("locations");
 
         const filename = generateFilename(locations, gatewaysJson);
@@ -110,6 +127,16 @@ export default {
   },
 };
 
+async function fetchRiseupService() {
+  const response = await fetch(RISEUP_SERVICE_URL, {
+    headers: { Accept: "application/json", "Cache-Control": "no-cache" },
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to fetch Riseup service metadata: ${response.statusText}`);
+  }
+  return response.json();
+}
+
 async function generateOvpnConfig(noIpv6, noDnsLeak, protocol, locations, gatewaysJson) {
   const [keyCertResponse, caCert] = await Promise.all([
     fetch("https://api.black.riseup.net/3/cert", { headers: { Accept: "text/plain" } }),
@@ -117,8 +144,8 @@ async function generateOvpnConfig(noIpv6, noDnsLeak, protocol, locations, gatewa
   ]);
   if (!keyCertResponse.ok) throw new Error(`Failed to fetch certificate: ${keyCertResponse.statusText}`);
   const keyCertText = await keyCertResponse.text();
-  let config = getBaseConfig(protocol, caCert);
-  const remoteLines = generateRemoteList(gatewaysJson, locations);
+  let config = getBaseConfig(protocol, caCert, gatewaysJson.openvpn_configuration);
+  const remoteLines = generateRemoteList(gatewaysJson, locations, protocol);
   if (!remoteLines) throw new Error("Could not generate server list from API response.");
   config = config.replace("# Riseup available servers will be inserted here", remoteLines);
   if (noIpv6) config += getNoIpv6Block();
@@ -186,7 +213,7 @@ async function verifyCertificateFingerprint(pem, advertisedFingerprint) {
   }
 }
 
-function generateRemoteList(gatewaysJson, locations) {
+function generateRemoteList(gatewaysJson, locations, protocol) {
   let remoteLines = [];
   const useAllLocations = !locations || locations.length === 0 || locations.includes("All");
   const filteredGateways = useAllLocations 
@@ -195,38 +222,68 @@ function generateRemoteList(gatewaysJson, locations) {
   if (filteredGateways && Array.isArray(filteredGateways)) {
     filteredGateways.forEach((gateway) => {
       const ip = gateway.ip_address;
-      const host = gateway.host;
-      const location = gateway.location;
-      const openvpnTransport = gateway.capabilities.transport.find((t) => t.type === "openvpn");
-      if (openvpnTransport && Array.isArray(openvpnTransport.ports)) {
-        openvpnTransport.ports.forEach((port) => {
-          remoteLines.push(`remote ${ip} ${port}`);
+      const openvpnTransports = gateway.capabilities?.transport?.filter((transport) =>
+        transport.type === "openvpn" &&
+        Array.isArray(transport.ports) &&
+        (!Array.isArray(transport.protocols) || transport.protocols.includes(protocol))
+      ) || [];
+
+      openvpnTransports.forEach((transport) => {
+        transport.ports.forEach((port) => {
+          const portNumber = Number(port);
+          if (isSafeOpenvpnToken(ip) && Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535) {
+            remoteLines.push(`remote ${ip} ${port}`);
+          }
         });
-      }
+      });
     });
   }
-  return remoteLines.join("\n");
+  return [...new Set(remoteLines)].join("\n");
 }
 
-function getBaseConfig(protocol = "tcp", caCert) {
+function getOpenvpnConfiguration(openvpnConfiguration) {
+  const hasProviderConfiguration = openvpnConfiguration &&
+    typeof openvpnConfiguration === "object" &&
+    !Array.isArray(openvpnConfiguration) &&
+    Object.keys(openvpnConfiguration).length > 0;
+  const configuration = hasProviderConfiguration
+    ? openvpnConfiguration
+    : DEFAULT_OPENVPN_CONFIGURATION;
+
+  return OPENVPN_CONFIGURATION_OPTIONS.flatMap((option) => {
+    const value = configuration[option];
+    if (value === undefined || value === false || value === null) return [];
+    if (value === true || value === "") return [option];
+    if (!isSafeOpenvpnValue(value)) {
+      throw new Error(`Riseup returned an invalid OpenVPN value for ${option}.`);
+    }
+    return [`${option} ${value}`];
+  }).join("\n");
+}
+
+function isSafeOpenvpnToken(value) {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:+-]*$/.test(value);
+}
+
+function isSafeOpenvpnValue(value) {
+  return (typeof value === "string" || typeof value === "number") &&
+    /^[A-Za-z0-9][A-Za-z0-9_.:+,@/!=-]*(?: [A-Za-z0-9][A-Za-z0-9_.:+,@/!=-]*)*$/.test(String(value));
+}
+
+function getBaseConfig(protocol = "tcp", caCert, openvpnConfiguration) {
+  const providerDirectives = getOpenvpnConfiguration(openvpnConfiguration);
   return `client
-dev tun
+${providerDirectives}
 proto ${protocol}
-nobind
 # Riseup available servers will be inserted here
 remote-random
-persist-key
 persist-tun
 pull-filter ignore "ping"
 pull-filter ignore "ping-restart"
-keepalive 10 20
 server-poll-timeout 10
 connect-retry 1 2
 connect-retry-max 1
-cipher AES-256-GCM
-data-ciphers AES-256-GCM
 remote-cert-tls server
-verb 3
 <ca>
 ${caCert}
 </ca>`;
