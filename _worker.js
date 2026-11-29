@@ -7,6 +7,7 @@ import donateHtml from "./assets/donate.html";
 
 const RISEUP_PROVIDER_URL = "https://black.riseup.net/provider.json";
 const RISEUP_SERVICE_URL = "https://api.black.riseup.net/3/config/eip-service.json";
+const TURNSTILE_ENABLED = true;
 
 const DEFAULT_OPENVPN_CONFIGURATION = Object.freeze({
   auth: "SHA512",
@@ -57,13 +58,29 @@ function generateFilename(locations, gatewaysJson) {
 
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const url = new URL(request.url);
 
     if (request.method === "GET") {
         switch (url.pathname) {
             case "/":
                 let renderedHtml = indexHtml;
+                const siteKey = /^[A-Za-z0-9_-]+$/.test(env.TURNSTILE_SITE_KEY || "")
+                    ? env.TURNSTILE_SITE_KEY
+                    : "1x00000000000000000000AA";
+                renderedHtml = renderedHtml.replace(
+                    '${turnstileScript}',
+                    TURNSTILE_ENABLED
+                        ? '<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>'
+                        : ''
+                );
+                renderedHtml = renderedHtml.replace(
+                    '${turnstileWidget}',
+                    TURNSTILE_ENABLED
+                        ? `<div class="flex justify-center"><div class="cf-turnstile" data-sitekey="${siteKey}" data-theme="auto"></div></div>`
+                        : ''
+                );
+                renderedHtml = renderedHtml.replace('${turnstileEnabled}', String(TURNSTILE_ENABLED));
                 renderedHtml = renderedHtml.replace('${sunlogo}', sunlogo);
                 renderedHtml = renderedHtml.replace('${moonlogo}', moonlogo);
                 renderedHtml = renderedHtml.replace('${darkModeAudio}', darkModeAudio);
@@ -98,6 +115,30 @@ export default {
 
     if (request.method === "POST" && url.pathname === "/generate") {
       const formData = await request.formData();
+
+      if (TURNSTILE_ENABLED) {
+        const token = formData.get("cf-turnstile-response");
+        if (!token) {
+          return new Response("CAPTCHA response missing.", { status: 400 });
+        }
+        if (!env.TURNSTILE_SECRET_KEY) {
+          return new Response("Turnstile is not configured.", { status: 500 });
+        }
+
+        const turnstileFormData = new FormData();
+        turnstileFormData.append("secret", env.TURNSTILE_SECRET_KEY);
+        turnstileFormData.append("response", token);
+        turnstileFormData.append("remoteip", request.headers.get("CF-Connecting-IP") || "");
+
+        const turnstileResult = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+          body: turnstileFormData,
+          method: "POST",
+        });
+        const outcome = await turnstileResult.json();
+        if (!outcome.success) {
+          return new Response("CAPTCHA verification failed.", { status: 403 });
+        }
+      }
 
       try {
         const gatewaysJson = await fetchRiseupService();
